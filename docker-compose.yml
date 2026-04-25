@@ -1,0 +1,11 @@
+services:
+  pfsense-monitor:
+    build: .
+    container_name: pfsense-monitor
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+      - ./ssh:/root/.ssh:ro
