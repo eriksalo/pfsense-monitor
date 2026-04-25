@@ -34,6 +34,7 @@ ARP_LINE_RE = re.compile(
 )
 
 STATE_LOCK = threading.Lock()
+POLL_LOCK = threading.Lock()
 STATE: dict = {
     "known_devices": {},
     "events": [],
@@ -115,6 +116,11 @@ def parse_dhcp_leases(text: str) -> dict[str, str]:
 
 
 def poll_once() -> None:
+    with POLL_LOCK:
+        _poll_once_locked()
+
+
+def _poll_once_locked() -> None:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
         arp = ssh_run("/usr/sbin/arp -an")
@@ -192,6 +198,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
+@app.post("/api/poll")
+def api_poll() -> JSONResponse:
+    poll_once()
+    return api_state()
+
+
 @app.get("/api/state")
 def api_state() -> JSONResponse:
     with STATE_LOCK:
@@ -239,7 +251,22 @@ INDEX_HTML = """<!DOCTYPE html>
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     font-size: 14px; padding: 24px; max-width: 1200px; margin: 0 auto;
   }
-  h1 { margin: 0 0 16px; font-size: 22px; font-weight: 600; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .header-row { display: flex; align-items: center; justify-content: space-between;
+                gap: 12px; margin-bottom: 16px; }
+  button.refresh {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  button.refresh:hover:not(:disabled) { background: var(--panel2); border-color: var(--ok); }
+  button.refresh:active:not(:disabled) { background: #0a0e13; }
+  button.refresh:disabled { opacity: 0.6; cursor: wait; }
+  button.refresh .spin { display: inline-block; }
+  button.refresh.loading .spin { animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   h2 { margin: 28px 0 10px; font-size: 12px; font-weight: 600;
        color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
   .status {
@@ -276,7 +303,12 @@ INDEX_HTML = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>pfSense LAN Monitor</h1>
+<div class="header-row">
+  <h1>pfSense LAN Monitor</h1>
+  <button id="refresh-btn" class="refresh" type="button" title="Refresh now">
+    <span class="spin">&#x21bb;</span><span>Refresh</span>
+  </button>
+</div>
 <div class="status">
   <div class="item"><div class="label">pfSense</div><div class="value mono" id="host">—</div></div>
   <div class="item"><div class="label">Interface</div><div class="value mono" id="iface">—</div></div>
@@ -338,9 +370,17 @@ function esc(s) {
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[c]));
 }
-async function refresh() {
+let refreshing = false;
+async function refresh(force = false) {
+  if (refreshing) return;
+  refreshing = true;
+  const btn = document.getElementById("refresh-btn");
+  btn.disabled = true;
+  btn.classList.add("loading");
   try {
-    const r = await fetch("/api/state", { cache: "no-store" });
+    const url = force ? "/api/poll" : "/api/state";
+    const opts = force ? { method: "POST", cache: "no-store" } : { cache: "no-store" };
+    const r = await fetch(url, opts);
     const d = await r.json();
     document.getElementById("host").textContent = d.pfsense_host;
     document.getElementById("iface").textContent = d.interface;
@@ -389,10 +429,15 @@ async function refresh() {
     document.getElementById("refresh-secs").textContent = Math.round(REFRESH_MS / 1000);
   } catch (e) {
     console.error("refresh failed", e);
+  } finally {
+    refreshing = false;
+    btn.disabled = false;
+    btn.classList.remove("loading");
   }
 }
+document.getElementById("refresh-btn").addEventListener("click", () => refresh(true));
 refresh();
-setInterval(refresh, REFRESH_MS);
+setInterval(() => refresh(false), REFRESH_MS);
 </script>
 </body>
 </html>
