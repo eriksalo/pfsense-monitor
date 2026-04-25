@@ -236,117 +236,265 @@ INDEX_HTML = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>pfSense LAN Monitor</title>
+<title>Erik's LAN Monitor</title>
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <style>
   :root {
-    --bg: #0f1419; --panel: #1a2029; --panel2: #131a22;
-    --border: #2a3440; --text: #d4d4d4; --muted: #8a96a3;
-    --ok: #4ec9b0; --err: #e06c75; --new: #61afef; --inactive: #555;
+    --bg: #0a0f17;
+    --bg-grad: radial-gradient(1200px 600px at 50% -200px, #1c2a3d 0%, #0a0f17 70%);
+    --panel: #141b27;
+    --panel-hover: #1a2231;
+    --panel-head: #0f1622;
+    --border: #232e3f;
+    --border-soft: #1c2532;
+    --text: #e5e9f0;
+    --muted: #7a8699;
+    --ok: #34d399;
+    --ok-glow: rgba(52, 211, 153, 0.55);
+    --err: #f87171;
+    --err-glow: rgba(248, 113, 113, 0.45);
+    --new: #60a5fa;
+    --new-glow: rgba(96, 165, 250, 0.6);
+    --inactive: #3d4759;
+    --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    font-size: 14px; padding: 24px; max-width: 1200px; margin: 0 auto;
+    background: var(--bg);
+    background-image: var(--bg-grad);
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+    font-size: 14px; line-height: 1.5;
+    padding: 36px 28px 56px;
+    max-width: 1240px; margin: 0 auto;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
   }
-  h1 { margin: 0; font-size: 22px; font-weight: 600; }
-  .header-row { display: flex; align-items: center; justify-content: space-between;
-                gap: 12px; margin-bottom: 16px; }
+
+  .header-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; margin-bottom: 32px;
+  }
+  .title-block h1 {
+    margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #e5e9f0 0%, #94a3b8 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .title-block .sub {
+    color: var(--muted); font-size: 13px; margin-top: 6px;
+  }
+  .title-block .sub .mono {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    color: #a3adbf; font-size: 12px;
+  }
+
   button.refresh {
     background: var(--panel); color: var(--text);
-    border: 1px solid var(--border); border-radius: 6px;
-    padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 500;
-    cursor: pointer; transition: background 0.15s, border-color 0.15s;
-    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 18px; font: inherit; font-size: 13px; font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.05s;
+    display: inline-flex; align-items: center; gap: 8px;
+    box-shadow: var(--shadow);
   }
-  button.refresh:hover:not(:disabled) { background: var(--panel2); border-color: var(--ok); }
-  button.refresh:active:not(:disabled) { background: #0a0e13; }
+  button.refresh:hover:not(:disabled) {
+    background: var(--panel-hover); border-color: var(--ok); color: var(--ok);
+  }
+  button.refresh:active:not(:disabled) { transform: translateY(1px); }
   button.refresh:disabled { opacity: 0.6; cursor: wait; }
-  button.refresh .spin { display: inline-block; }
+  button.refresh .spin { display: inline-block; font-size: 16px; line-height: 1; }
   button.refresh.loading .spin { animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  h2 { margin: 28px 0 10px; font-size: 12px; font-weight: 600;
-       color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+
+  h2 {
+    margin: 36px 0 14px; font-size: 11px; font-weight: 700;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em;
+  }
+
   .status {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 1px; background: var(--border);
-    border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
   }
-  .status .item { padding: 12px 16px; background: var(--panel); }
-  .status .label { font-size: 10px; color: var(--muted);
-                   text-transform: uppercase; letter-spacing: 0.08em; }
-  .status .value { font-size: 15px; font-weight: 500; margin-top: 4px;
-                   font-variant-numeric: tabular-nums; }
-  .status .value.mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 14px; }
-  table { width: 100%; border-collapse: collapse; background: var(--panel);
-          border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-  th, td { padding: 9px 14px; text-align: left; border-bottom: 1px solid var(--border); }
-  th { background: var(--panel2); font-weight: 600; font-size: 11px;
-       text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .status .item {
+    padding: 16px 18px;
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    transition: border-color 0.15s, transform 0.1s;
+  }
+  .status .item:hover { border-color: var(--border); }
+  .status .item.featured {
+    border-color: rgba(52, 211, 153, 0.25);
+    background: linear-gradient(180deg, rgba(52, 211, 153, 0.05), transparent 60%), var(--panel);
+  }
+  .status .label {
+    font-size: 10px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.12em; font-weight: 600;
+  }
+  .status .value {
+    font-size: 24px; font-weight: 600; margin-top: 6px;
+    font-variant-numeric: tabular-nums; line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .status .item.featured .value { color: var(--ok); }
+  .status .value.small { font-size: 15px; font-weight: 500; }
+  .status .value .rel {
+    color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 600;
+    background: var(--panel-head);
+    border: 1px solid var(--border);
+    max-width: 100%;
+  }
+  .pill .dot-pill {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+  .pill.ok .dot-pill { background: var(--ok); box-shadow: 0 0 8px var(--ok-glow); }
+  .pill.err { color: var(--err); border-color: rgba(248, 113, 113, 0.35); }
+  .pill.err .dot-pill { background: var(--err); box-shadow: 0 0 8px var(--err-glow); }
+  .pill .pill-text {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .table-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px; overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    padding: 12px 16px; text-align: left;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  th {
+    background: var(--panel-head); font-weight: 600; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted);
+  }
+  tr { transition: background 0.1s; }
+  tbody tr:hover { background: var(--panel-hover); }
   tr:last-child td { border-bottom: none; }
-  td.mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
-  .ok { color: var(--ok); }
-  .err { color: var(--err); }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
-  .dot.active { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-  .dot.inactive { background: var(--inactive); }
-  .badge {
-    display: inline-block; padding: 2px 7px; border-radius: 3px;
-    background: var(--new); color: #0a0e13;
-    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  td.mono {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 13px; color: #cbd5e1;
   }
-  .empty { color: var(--muted); padding: 18px; text-align: center; font-style: italic; }
-  .footer { margin-top: 24px; color: var(--muted); font-size: 12px; text-align: right; }
-  .rel { color: var(--muted); font-size: 12px; margin-left: 6px; }
+
+  .dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    position: relative;
+  }
+  .dot.active { background: var(--ok); box-shadow: 0 0 8px var(--ok-glow); }
+  .dot.active::after {
+    content: ""; position: absolute; inset: -4px;
+    border-radius: 50%; border: 2px solid var(--ok);
+    opacity: 0.5; animation: pulse 2s ease-out infinite;
+  }
+  @keyframes pulse {
+    0% { transform: scale(0.8); opacity: 0.6; }
+    100% { transform: scale(2); opacity: 0; }
+  }
+  .dot.inactive { background: var(--inactive); }
+
+  .badge-new {
+    display: inline-block; vertical-align: middle;
+    margin-left: 8px;
+    padding: 3px 9px; border-radius: 999px;
+    background: var(--new); color: #06101e;
+    font-size: 10px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    box-shadow: 0 0 14px var(--new-glow);
+    animation: blink 2s ease-in-out infinite;
+  }
+  @keyframes blink {
+    0%, 100% { box-shadow: 0 0 14px var(--new-glow); }
+    50%      { box-shadow: 0 0 4px rgba(96, 165, 250, 0.25); }
+  }
+
+  .empty {
+    color: var(--muted); padding: 32px;
+    text-align: center; font-style: italic;
+  }
+
+  .rel { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
+
+  .footer {
+    margin-top: 36px; color: var(--muted); font-size: 12px;
+    text-align: right;
+  }
+
+  @media (max-width: 720px) {
+    body { padding: 24px 16px 40px; }
+    .header-row { flex-direction: column; align-items: flex-start; }
+    .title-block h1 { font-size: 24px; }
+    .status .value { font-size: 20px; }
+    th, td { padding: 10px 12px; }
+  }
 </style>
 </head>
 <body>
 <div class="header-row">
-  <h1>pfSense LAN Monitor</h1>
-  <button id="refresh-btn" class="refresh" type="button" title="Refresh now">
+  <div class="title-block">
+    <h1>Erik's LAN Monitor</h1>
+    <div class="sub">Watching <span class="mono" id="host-sub">—</span> on <span class="mono" id="iface-sub">—</span></div>
+  </div>
+  <button id="refresh-btn" class="refresh" type="button" title="Force a fresh poll of pfSense">
     <span class="spin">&#x21bb;</span><span>Refresh</span>
   </button>
 </div>
+
 <div class="status">
-  <div class="item"><div class="label">pfSense</div><div class="value mono" id="host">—</div></div>
-  <div class="item"><div class="label">Interface</div><div class="value mono" id="iface">—</div></div>
-  <div class="item"><div class="label">Active now</div><div class="value" id="active-count">—</div></div>
+  <div class="item featured"><div class="label">Active now</div><div class="value" id="active-count">—</div></div>
   <div class="item"><div class="label">Total known</div><div class="value" id="known-count">—</div></div>
-  <div class="item"><div class="label">Last poll</div><div class="value" id="last-poll">—</div></div>
-  <div class="item"><div class="label">Status</div><div class="value" id="poll-status">—</div></div>
+  <div class="item"><div class="label">Last poll</div><div class="value small" id="last-poll">—</div></div>
+  <div class="item"><div class="label">Status</div><div class="value small" id="poll-status">—</div></div>
 </div>
 
 <h2>Recent events</h2>
-<table>
-  <thead><tr>
-    <th style="width:200px">When</th>
-    <th style="width:70px">Kind</th>
-    <th style="width:170px">MAC</th>
-    <th style="width:130px">IP</th>
-    <th>Hostname</th>
-  </tr></thead>
-  <tbody id="events"></tbody>
-</table>
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th style="width:260px">When</th>
+      <th style="width:170px">MAC</th>
+      <th style="width:130px">IP</th>
+      <th>Hostname</th>
+    </tr></thead>
+    <tbody id="events"></tbody>
+  </table>
+</div>
 
 <h2>Devices</h2>
-<table>
-  <thead><tr>
-    <th style="width:32px"></th>
-    <th style="width:170px">MAC</th>
-    <th style="width:130px">IP</th>
-    <th>Hostname</th>
-    <th style="width:200px">First seen</th>
-    <th style="width:200px">Last seen</th>
-  </tr></thead>
-  <tbody id="devices"></tbody>
-</table>
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th style="width:36px"></th>
+      <th style="width:170px">MAC</th>
+      <th style="width:130px">IP</th>
+      <th>Hostname</th>
+      <th style="width:210px">First seen</th>
+      <th style="width:210px">Last seen</th>
+    </tr></thead>
+    <tbody id="devices"></tbody>
+  </table>
+</div>
 
 <div class="footer">Auto-refresh every <span id="refresh-secs">15</span>s · last refresh <span id="refresh-ts">—</span></div>
 
 <script>
 const REFRESH_MS = 15000;
+const NEW_BADGE_MS = 120 * 1000;
+
 function fmtTs(s) {
   if (!s) return "—";
   const d = new Date(s);
@@ -359,10 +507,16 @@ function relTs(s) {
   const d = new Date(s);
   if (isNaN(d)) return "";
   const sec = Math.floor((Date.now() - d) / 1000);
-  if (sec < 60) return `${sec}s ago`;
-  if (sec < 3600) return `${Math.floor(sec/60)}m ago`;
+  if (sec < 60)    return `${sec}s ago`;
+  if (sec < 3600)  return `${Math.floor(sec/60)}m ago`;
   if (sec < 86400) return `${Math.floor(sec/3600)}h ago`;
   return `${Math.floor(sec/86400)}d ago`;
+}
+function isFresh(s) {
+  if (!s) return false;
+  const d = new Date(s);
+  if (isNaN(d)) return false;
+  return (Date.now() - d) < NEW_BADGE_MS;
 }
 function esc(s) {
   if (s == null) return "—";
@@ -370,6 +524,7 @@ function esc(s) {
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[c]));
 }
+
 let refreshing = false;
 async function refresh(force = false) {
   if (refreshing) return;
@@ -382,29 +537,30 @@ async function refresh(force = false) {
     const opts = force ? { method: "POST", cache: "no-store" } : { cache: "no-store" };
     const r = await fetch(url, opts);
     const d = await r.json();
-    document.getElementById("host").textContent = d.pfsense_host;
-    document.getElementById("iface").textContent = d.interface;
+
+    document.getElementById("host-sub").textContent = d.pfsense_host;
+    document.getElementById("iface-sub").textContent = d.interface;
     document.getElementById("active-count").textContent = d.last_poll.current_count ?? "—";
     document.getElementById("known-count").textContent = d.devices.length;
     document.getElementById("last-poll").innerHTML =
       `${fmtTs(d.last_poll.ts)}<span class="rel">${relTs(d.last_poll.ts)}</span>`;
+
     const status = document.getElementById("poll-status");
     if (d.last_poll.ok) {
-      status.textContent = "OK"; status.className = "value ok";
+      status.innerHTML = '<span class="pill ok"><span class="dot-pill"></span><span class="pill-text">Healthy</span></span>';
     } else if (d.last_poll.error) {
-      status.textContent = d.last_poll.error; status.className = "value err";
+      status.innerHTML = `<span class="pill err"><span class="dot-pill"></span><span class="pill-text" title="${esc(d.last_poll.error)}">${esc(d.last_poll.error)}</span></span>`;
     } else {
-      status.textContent = "—"; status.className = "value";
+      status.innerHTML = "—";
     }
 
     const ev = document.getElementById("events");
     if (!d.events.length) {
-      ev.innerHTML = '<tr><td colspan="5" class="empty">No events yet — waiting for a new device.</td></tr>';
+      ev.innerHTML = '<tr><td colspan="4" class="empty">No events yet — waiting for a new device to plug in.</td></tr>';
     } else {
       ev.innerHTML = d.events.map(e => `
         <tr>
-          <td>${fmtTs(e.ts)}<span class="rel">${relTs(e.ts)}</span></td>
-          <td><span class="badge">NEW</span></td>
+          <td>${fmtTs(e.ts)}<span class="rel">${relTs(e.ts)}</span>${isFresh(e.ts) ? '<span class="badge-new">New</span>' : ''}</td>
           <td class="mono">${esc(e.mac)}</td>
           <td class="mono">${esc(e.ip)}</td>
           <td>${esc(e.hostname)}</td>
